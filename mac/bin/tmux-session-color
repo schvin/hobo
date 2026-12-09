@@ -1,40 +1,73 @@
 #!/bin/bash
-# Give a tmux session a stable accent color derived from its name.
-# The status bar, current-window tab and active pane border all use @accent,
-# so each session is recognizable at a glance.
+# Give each tmux session its own accent color, and keep it.
+# The session badge, current-window tab, active pane border and session dots
+# use @accent; the whole status bar is tinted with @accent_bg (accent blended
+# into the dark background), so you can tell sessions apart at a glance.
 #
-#   tmux-session-color <session>          pick from palette by name hash
-#   tmux set -t <session> @accent '#hex'  override by hand (sticks; not overwritten)
-#   tmux-session-color --all              (re)color every session
+#   tmux-session-color <session>          pick the least-used palette color
+#   tmux-session-color --all              color every session that has none yet
+#   tmux-session-color --reset            recolor every (non-manual) session
+#   prefix C  /  tmux-session-color <session> '#hex'   set by hand (sticks)
 
+# 8 hues spaced around the wheel, so no two sessions look alike until there are 9
 palette=(
   '#ff5555' # red
   '#ffb86c' # orange
   '#f1fa8c' # yellow
   '#50fa7b' # green
   '#8be9fd' # cyan
+  '#6c8cff' # blue
   '#bd93f9' # purple
   '#ff79c6' # pink
-  '#00d7af' # teal
-  '#5fafff' # blue
-  '#d7ff5f' # lime
 )
+BG='#1e1f29'
+TINT=22   # % of accent mixed into the bar background
+
+# blend <hex accent>: accent mixed TINT% into BG
+blend() {
+  local a=${1#\#} b=${BG#\#} out='#' i x y
+  for i in 0 2 4; do
+    x=$((16#${a:i:2})); y=$((16#${b:i:2}))
+    out+=$(printf '%02x' $(( (x * TINT + y * (100 - TINT)) / 100 )))
+  done
+  printf '%s' "$out"
+}
+
+apply() {
+  set -- "$1" "#${2#\#}"   # accept ffffff as well as #ffffff
+  tmux set -t "$1" @accent "$2"; tmux set -t "$1" @accent_bg "$(blend "$2")"; }
 
 color_one() {
   s=$1
-  # respect a hand-set color
-  [ "$(tmux show -qv -t "$s" @accent_manual 2>/dev/null)" = 1 ] && return
-  # "main" always gets purple so the home session feels like home
-  if [ "$s" = main ]; then c='#bd93f9'
-  else
-    h=$(printf '%s' "$s" | cksum | cut -d' ' -f1)
-    c=${palette[$((h % ${#palette[@]}))]}
-  fi
-  tmux set -t "$s" @accent "$c"
+  if [ -n "$2" ]; then apply "$s" "$2"; tmux set -t "$s" @accent_manual 1; return; fi
+  [ "$(tmux show -qv -t "$s" @accent_manual 2>/dev/null)" = 1 ] && { apply "$s" "$(tmux show -qv -t "$s" @accent)"; return; }
+  # "main" is always purple so home feels like home
+  [ "$s" = main ] && { apply "$s" '#bd93f9'; return; }
+
+  # least-used color among the other sessions; ties go to the name hash, so a
+  # session tends to get the same color each time it is recreated
+  used=$(tmux list-sessions -F '#{session_name} #{@accent}' | awk -v s="$s" '$1 != s && $2 != "" { print $2 }')
+  n=${#palette[@]}
+  h=$(printf '%s' "$s" | cksum | cut -d' ' -f1)
+  best= bestc=999
+  for ((k = 0; k < n; k++)); do
+    c=${palette[$(( (h + k) % n ))]}
+    cnt=$(grep -cix "$c" <<<"$used")
+    (( cnt < bestc )) && { best=$c; bestc=$cnt; }
+  done
+  apply "$s" "$best"
 }
 
-if [ "$1" = --all ]; then
-  tmux list-sessions -F '#{session_name}' | while read -r s; do color_one "$s"; done
-elif [ -n "$1" ]; then
-  color_one "$1"
-fi
+case $1 in
+  --all)   # keep existing colors (reload shouldn't reshuffle), fill in the rest
+    tmux list-sessions -F '#{session_name}	#{@accent}' | while IFS=$'\t' read -r s c; do
+      if [ -n "$c" ]; then apply "$s" "$c"; else color_one "$s"; fi
+    done ;;
+  --reset)
+    tmux list-sessions -F '#{session_name}' | while read -r s; do
+      [ "$(tmux show -qv -t "$s" @accent_manual)" = 1 ] || tmux set -u -t "$s" @accent
+    done
+    tmux list-sessions -F '#{session_name}' | while read -r s; do color_one "$s"; done ;;
+  '') ;;
+  *) color_one "$1" "$2" ;;
+esac

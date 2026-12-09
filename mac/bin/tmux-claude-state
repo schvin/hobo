@@ -1,0 +1,14 @@
+#!/bin/bash
+# tmux-claude-state <busy|done|ask|clear>: tag the tmux pane this claude runs in,
+# so the status bar can show whether it is working, done, or waiting on you.
+# Called from Claude Code hooks (~/.claude/settings.json):
+#   UserPromptSubmit, PostToolUse -> busy     Stop, SessionStart -> done
+#   PermissionRequest, Notification -> ask    SessionEnd -> clear
+# No-op outside tmux. Never fails, never prints (hooks must stay quiet).
+[ -n "$TMUX_PANE" ] || exit 0
+cat >/dev/null   # drain the hook payload
+case $1 in
+  clear) tmux set -pu -t "$TMUX_PANE" @claude_state ;;
+  *)     tmux set -p  -t "$TMUX_PANE" @claude_state "$1" ;;
+esac >/dev/null 2>&1
+exit 0
