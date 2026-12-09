@@ -31,6 +31,16 @@ echo "== git"
 [ -f "$HOME/.gitignore_global" ] || printf '.DS_Store\n' > "$HOME/.gitignore_global"
 git config --global core.excludesfile "$HOME/.gitignore_global"
 
+echo "== macOS prefs"
+# Rectangle: pressing ⌃⌥←/→ again moves the window to the adjacent display
+# instead of cycling 1/2 → 2/3 → 1/3.
+defaults write com.knollsoft.Rectangle subsequentExecutionMode -int 1
+if pgrep -x Rectangle >/dev/null; then
+  osascript -e 'quit app "Rectangle"'
+  while pgrep -x Rectangle >/dev/null; do sleep 0.2; done
+  open -a Rectangle
+fi
+
 if [ "${1:-}" != --links ]; then
   echo "== brew"
   brew bundle --file="$here/Brewfile"
@@ -52,4 +62,5 @@ next:
   * open Finicky once and let it become the default browser
     (System Settings > Desktop & Dock > Default web browser)
   * restart Ghostty (or cmd+shift+, to reload)
+  * Rectangle: allow it in System Settings > Privacy & Security > Accessibility
 MSG

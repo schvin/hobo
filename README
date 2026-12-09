@@ -37,6 +37,10 @@ links
     + option -> Firefox Dev    + shift -> Chrome Canary    + fn -> Safari
   prefix u            fzf list of URLs in the pane: enter open · ctrl-b pick browser · ctrl-y copy
 
+windows (Rectangle)
+  ctrl+opt+left/right       snap to half; press again -> jumps to the adjacent display
+  ctrl+opt+cmd+left/right   move window to previous/next display, same size
+
 status bar (right)
   203.0.113.7 v6 zt
     ip       public IPv4 (dimmed briefly right after a network change, until rechecked)

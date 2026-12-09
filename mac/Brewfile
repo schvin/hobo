@@ -16,3 +16,6 @@ brew "jq"
 
 # browser router: links from ghostty/tmux/anywhere go through ~/.finicky.js
 cask "finicky"
+
+# window snapping; install.sh sets repeat-press to move across displays
+cask "rectangle"
