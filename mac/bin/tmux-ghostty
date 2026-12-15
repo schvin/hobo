@@ -8,10 +8,24 @@
 # ghostty launches us with launchd's bare PATH
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 
-attached=$(tmux list-sessions -F '#{session_name} #{session_attached}' 2>/dev/null | awk '$1 == "main" { print $2 }')
+main_attached() {
+  tmux list-sessions -F '#{session_name} #{session_attached}' 2>/dev/null | awk '$1 == "main" { print $2 }'
+}
+
+# ghostty restores all saved windows at once; serialize so only one of them grabs
+# "main" (otherwise they all see it unattached and end up mirroring it).
+lock=${TMPDIR:-/tmp}/tmux-ghostty.lock
+for _ in $(seq 50); do mkdir "$lock" 2>/dev/null && break; sleep 0.1; done
+# (after ~5s assume a stale lock and carry on)
+
+attached=$(main_attached)
 if [ -z "$attached" ] || [ "$attached" = 0 ]; then
+  # hold the lock until our client actually shows up as attached
+  ( for _ in $(seq 30); do [ "$(main_attached)" -gt 0 ] 2>/dev/null && break; sleep 0.1; done
+    rmdir "$lock" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
   exec tmux new-session -A -s main
 fi
+rmdir "$lock" 2>/dev/null
 
 tmux-pick   # execs tmux attach on a pick; only returns if cancelled or it failed
 exec tmux new-session
