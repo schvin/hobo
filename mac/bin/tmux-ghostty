@@ -1,0 +1,17 @@
+#!/bin/bash
+# tmux-ghostty: what each new ghostty window runs (see mac/ghostty/config.ghostty).
+#   - no tmux yet, or "main" exists but nothing is attached -> attach "main"
+#   - "main" already showing in another window            -> project picker (tmux-pick)
+#   - picker cancelled (esc)                                -> a fresh independent session
+# so every ghostty window gets its own tmux client/session instead of mirroring "main".
+
+# ghostty launches us with launchd's bare PATH
+export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
+
+attached=$(tmux list-sessions -F '#{session_name} #{session_attached}' 2>/dev/null | awk '$1 == "main" { print $2 }')
+if [ -z "$attached" ] || [ "$attached" = 0 ]; then
+  exec tmux new-session -A -s main
+fi
+
+tmux-pick   # execs tmux attach on a pick; only returns if cancelled or it failed
+exec tmux new-session

@@ -13,8 +13,10 @@ window-padding-balance = true
 background-opacity = 1
 
 # --- always land in tmux ------------------------------------------------
-# one long-lived session called "main"; reattaches if it already exists.
-command = /opt/homebrew/bin/tmux new-session -A -s main
+# first window attaches the long-lived "main" session; any extra window opens the
+# project picker (or a fresh session on esc) so windows don't mirror each other.
+# see mac/bin/tmux-ghostty.
+command = /Users/glewis/.local/bin/tmux-ghostty
 window-save-state = always
 confirm-close-surface = false
 quit-after-last-window-closed = true
