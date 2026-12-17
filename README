@@ -17,6 +17,7 @@ layout
   prefix f / tp       project picker: ~/projects/q first (4 deep), then ~/projects
                       session per service, window per repo; reuses open ones (●)
   tp tines code       jump straight to the best match     prefix L  last session
+  prefix F            pane picker: every pane in every session, live preview; enter jumps
   mouse: click panes/windows, wheel scrolls; pane borders can't be dragged.
 
 colors
@@ -59,3 +60,11 @@ status bar (right)
   probe host: echo 10.1.2.3 > ~/.config/hobo/zt-probe   (or host:port for a TCP check)
   `./install.sh --zerotier` lets zerotier-cli run without sudo (more precise status);
   otherwise it's inferred from feth/zt interfaces.
+
+browser tabs + GitLab
+  tabs                fzf over the tabs open in Zen (workspace, title, url); enter switches to it.
+                      Needs Ghostty in System Settings > Privacy & Security > Accessibility
+                      (it types "% <url>" into Zen's address bar); without it, opens a new tab.
+  alfred: p <text>    filter your GitLab projects; enter opens, cmd issues, alt MRs, ctrl pipelines.
+                      glab auth login --hostname <host>, then ./mac/install.sh --links --alfred
+                      (Alfred 5.5+ with Powerpack). The host comes from glab; it isn't in this repo.

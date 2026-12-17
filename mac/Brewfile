@@ -13,6 +13,7 @@ brew "fd"
 brew "bat"
 brew "eza"
 brew "jq"
+brew "glab"           # GitLab CLI: the Alfred GitLab projects picker uses it
 
 # browser router: links from ghostty/tmux/anywhere go through ~/.finicky.js
 cask "finicky"
