@@ -1,0 +1,119 @@
+#!/usr/bin/env -S python3 -I
+"""zen-tabs: fzf over the tabs open in Zen right now; enter switches to it.
+
+  zen-tabs           pick a tab (fzf), switch to it
+  zen-tabs --list    print "space<TAB>title<TAB>url" lines, recently used first
+
+Tabs come from the profile's sessionstore-backups/recovery.jsonlz4, which Zen
+rewrites every ~15 s, so a tab opened seconds ago may not be listed yet.
+Zen has no AppleScript for tabs, so switching drives its address bar:
+cmd-L, "% <url>" (open-tab search), Return. That needs Accessibility for your
+terminal (System Settings > Privacy & Security > Accessibility). If the
+keystrokes are refused it opens the URL in a new tab instead.
+ZEN_PROFILE=<profile dir> to use another profile.
+"""
+import configparser, json, os, struct, subprocess, sys
+
+ZEN = os.path.expanduser('~/Library/Application Support/zen')
+
+
+def lz4_block(src, size):
+    out = bytearray()
+    i, n = 0, len(src)
+    while i < n:
+        tok = src[i]; i += 1
+        lit = tok >> 4
+        if lit == 15:
+            while True:
+                b = src[i]; i += 1; lit += b
+                if b != 255: break
+        out += src[i:i + lit]; i += lit
+        if i >= n: break
+        off = src[i] | src[i + 1] << 8; i += 2
+        ml = tok & 15
+        if ml == 15:
+            while True:
+                b = src[i]; i += 1; ml += b
+                if b != 255: break
+        start = len(out) - off
+        for k in range(ml + 4):       # byte-wise: a match may overlap itself
+            out.append(out[start + k])
+    return bytes(out[:size])
+
+
+def mozlz4(path):
+    data = open(path, 'rb').read()
+    if data[:8] != b'mozLz40\0':
+        sys.exit(f'zen-tabs: {path}: not a mozlz4 file')
+    return json.loads(lz4_block(data[12:], struct.unpack('<I', data[8:12])[0]))
+
+
+def profile_dir():
+    if os.environ.get('ZEN_PROFILE'):
+        return os.environ['ZEN_PROFILE']
+    ini = configparser.ConfigParser(interpolation=None)
+    ini.read([f'{ZEN}/profiles.ini', f'{ZEN}/installs.ini'])
+    for sec in ini.sections():          # installs.ini: the profile Zen launches
+        if sec.startswith('Install') and ini[sec].get('Default'):
+            return f"{ZEN}/{ini[sec]['Default']}"
+    for sec in ini.sections():          # fallback: profiles.ini Default=1
+        if ini[sec].get('Default') == '1' and ini[sec].get('Path'):
+            return f"{ZEN}/{ini[sec]['Path']}"
+    sys.exit('zen-tabs: no Zen profile found')
+
+
+def tabs():
+    s = mozlz4(f'{profile_dir()}/sessionstore-backups/recovery.jsonlz4')
+    rows = []
+    for w in s.get('windows', []):
+        spaces = {sp.get('uuid'): sp.get('name', '') for sp in w.get('spaces', [])}
+        for t in w.get('tabs', []):
+            ents = t.get('entries') or []
+            if t.get('zenIsEmpty') or not ents:
+                continue
+            e = ents[max(0, min(t.get('index', len(ents)), len(ents)) - 1)]
+            url = e.get('url', '')
+            if not url or url == 'about:blank':
+                continue
+            space = 'essential' if t.get('zenEssential') else spaces.get(t.get('zenWorkspace'), '')
+            title = ' '.join((e.get('title') or url).split())
+            rows.append((t.get('lastAccessed', 0), space, title, url))
+    rows.sort(key=lambda r: -r[0])
+    return [r[1:] for r in rows]
+
+
+def switch(url):
+    esc = url.replace('\\', '\\\\').replace('"', '\\"')
+    script = f'''
+      tell application "Zen" to activate
+      delay 0.3
+      tell application "System Events" to tell process "zen"
+        keystroke "l" using command down
+        delay 0.15
+        keystroke "% " & "{esc}"
+        delay 0.6
+        key code 36
+      end tell'''
+    if subprocess.run(['osascript', '-e', script], capture_output=True).returncode != 0:
+        print('zen-tabs: keystrokes refused (Accessibility?); opening in a new tab', file=sys.stderr)
+        subprocess.run(['open', '-a', 'Zen', url])
+
+
+def main():
+    lines = ['\t'.join(r) for r in tabs()]
+    if sys.argv[1:] == ['--list']:
+        print('\n'.join(lines))
+        return
+    if not lines:
+        sys.exit('zen-tabs: no open tabs found')
+    p = subprocess.run(
+        ['fzf', '--delimiter=\t', '--with-nth=1,2,3', '--nth=1,2,3', '--prompt=zen tab> ',
+         '--header=enter: switch to tab', '--tiebreak=index'],
+        input='\n'.join(lines) + '\n', stdout=subprocess.PIPE, text=True)
+    pick = p.stdout.strip()
+    if p.returncode == 0 and pick:
+        switch(pick.split('\t')[-1])
+
+
+if __name__ == '__main__':
+    main()
