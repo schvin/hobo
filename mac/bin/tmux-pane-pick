@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# tmux-pane-pick: fuzzy-jump to any pane in any session, with a live preview.
+#   prefix F    in tmux (popup); enter jumps, esc does nothing
+# The binding passes #{client_name} so the right client moves when several
+# are attached (one per ghostty window).
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+# --preview <pane>: the pane's screen, trailing blank lines dropped so
+# fzf's "follow" lands on the last real line.
+if [ "${1:-}" = --preview ]; then
+  tmux capture-pane -ep -t "$2" |
+    awk '{ if ($0 ~ /^(\033\[[0-9;]*m|[[:space:]])*$/) { blank = blank $0 "\n" } else { printf "%s%s\n", blank, $0; blank = "" } }'
+  exit 0
+fi
+
+client=${1:-}
+tab=$'\t'
+target=$(
+  tmux list-panes -a -F "#{pane_id}${tab}#{session_name}:#{window_index}.#{pane_index}${tab}#{window_name}${tab}#{pane_current_command}${tab}#{s|^$HOME|~|:pane_current_path}${tab}#{pane_title}" |
+  fzf --delimiter="$tab" --with-nth=2.. --reverse --prompt='pane> ' \
+      --preview "$0 --preview {1}" \
+      --preview-window='down,60%,follow' |
+  cut -f1
+)
+[ -n "$target" ] || exit 0
+tmux switch-client ${client:+-c "$client"} -t "$target"
