@@ -46,6 +46,9 @@ if [ "${1:-}" != --links ]; then
   brew bundle --file="$here/Brewfile"
 fi
 
+echo "== claude code hooks"
+"$here/claude/merge-hooks.sh" || echo "  claude hooks not installed (see above)" >&2
+
 if [ "${1:-}" = --zerotier ]; then
   echo "== zerotier: copying authtoken so zerotier-cli works without sudo"
   d="$HOME/Library/Application Support/ZeroTier/One"

@@ -24,6 +24,12 @@ colors
   the current window tab and the active pane border. Remote tmux (started over ssh)
   puts its bar at the TOP, local stays at the bottom.
 
+claude code in tmux
+  session dots (right): ◆ this session   • another one   orange ! = a claude there needs you
+  claude icon (window tab): dim = working   green = done, your turn   orange ! = needs you
+  Claude Code hooks drive this: install.sh merges mac/claude/hooks.json into
+  ~/.claude/settings.json and leaves your other settings alone.
+
 nested tmux
   prefix b            send C-b to the inner tmux
   F12                 put the outer tmux to sleep (badge goes grey "OFF"); F12 again wakes it
