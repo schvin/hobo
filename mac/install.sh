@@ -86,8 +86,9 @@ next:
     (System Settings > Desktop & Dock > Default web browser)
   * restart Ghostty (or cmd+shift+, to reload)
   * Rectangle: allow it in System Settings > Privacy & Security > Accessibility
-  * zen-tabs (alias tabs) switches tabs by typing into Zen: add Ghostty in
-    System Settings > Privacy & Security > Accessibility, then restart Ghostty
+  * bt / ch / ze / ff (browser tabs): Firefox and Zen switch tabs by typing into the browser:
+    add Ghostty in System Settings > Privacy & Security > Accessibility (and Full Disk
+    Access if Firefox's tabs don't show), then restart Ghostty. Chrome asks once to be controlled.
   * GitLab picker for Alfred: glab auth login --hostname <host>, then ./install.sh --links --alfred
     Web Search keywords (Alfred > Features > Web Search), with <host> your GitLab:
       gl   https://<host>/search?scope=projects&search={query}

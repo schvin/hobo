@@ -62,9 +62,14 @@ status bar (right)
   otherwise it's inferred from feth/zt interfaces.
 
 browser tabs + GitLab
-  tabs                fzf over the tabs open in Zen (workspace, title, url); enter switches to it.
-                      Needs Ghostty in System Settings > Privacy & Security > Accessibility
-                      (it types "% <url>" into Zen's address bar); without it, opens a new tab.
+  bt                  fzf over the tabs open in every running browser; enter switches to it.
+                      columns: browser (chrome canary firefox zen), window / zen space, title, url.
+                      ctrl-b one browser at a time (or type ^zen, ^canary …), ctrl-s match/list order.
+  ch / ze / ff        the same for Chrome + Canary / Zen / Firefox only
+                      Chrome: allow "control Google Chrome" when asked (Automation).
+                      Firefox/Zen: switching types "% <url>" into the address bar, so Ghostty needs
+                      Privacy & Security > Accessibility (else it opens a new tab). Firefox's
+                      profile may also need Full Disk Access for Ghostty before it can be listed.
   alfred: p <text>    filter your GitLab projects; enter opens, cmd issues, alt MRs, ctrl pipelines.
                       glab auth login --hostname <host>, then ./mac/install.sh --links --alfred
                       (Alfred 5.5+ with Powerpack). The host comes from glab; it isn't in this repo.
