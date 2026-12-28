@@ -33,6 +33,8 @@ alias tp='tmux-pick'                        # tp / tp tines code -> project sess
 alias myip='curl -4s ipv4.icanhazip.com; curl -6s -m3 ipv6.icanhazip.com'
 alias zt='zerotier-cli listnetworks'
 
-alias tabs='zen-tabs'                       # fzf over Zen's open tabs, enter switches
+# open tabs in running browsers, fzf, enter switches (mac/bin/browser-tabs)
+alias bt='browser-tabs'                     # every browser; ctrl-b one at a time
+alias ch='browser-tabs chrome canary' ze='browser-tabs zen' ff='browser-tabs firefox'
 
 [ -f ~/.zshrc.local ] && source ~/.zshrc.local

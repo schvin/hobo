@@ -1,0 +1,279 @@
+#!/usr/bin/env -S python3 -I
+"""browser-tabs: fzf over the tabs open right now in every running browser.
+
+  bt                 all browsers (alias for browser-tabs)
+  ch / ze / ff       just Chrome + Canary / Zen / Firefox
+  browser-tabs chrome canary firefox zen     any mix
+  browser-tabs --list [browsers]             print the rows, no fzf
+
+Keys: enter switches to the tab. ctrl-b cycles the list through one browser at
+a time (or type ^zen, ^canary, ...). ctrl-s toggles best-match order vs list
+order (grouped by browser, most recently used first where the browser says).
+
+Chrome / Canary: read and switched over AppleScript (one call). The first use
+asks whether your terminal may control each Chrome: allow it (no admin needed).
+Firefox / Zen: read from the profile's sessionstore-backups/recovery.jsonlz4,
+which they rewrite every ~15 s. They have no AppleScript for tabs, so
+switching types "% <url>" into the address bar (open-tab search) and Return:
+your terminal needs System Settings > Privacy & Security > Accessibility.
+Without it, the URL opens in a new tab instead.
+A browser that isn't running is skipped, never launched.
+"""
+import configparser, glob, json, os, struct, subprocess, sys
+
+SUPPORT = os.path.expanduser('~/Library/Application Support')
+# label, bundle id, kind, data dir (gecko only). Firefox editions share a dir.
+BROWSERS = [
+    ('chrome',  'com.google.Chrome',                   'chromium', None),
+    ('canary',  'com.google.Chrome.canary',            'chromium', None),
+    ('firefox', 'org.mozilla.firefox',                 'gecko',    'Firefox'),
+    ('firefox', 'org.mozilla.firefoxdeveloperedition', 'gecko',    'Firefox'),
+    ('firefox', 'org.mozilla.nightly',                 'gecko',    'Firefox'),
+    ('zen',     'app.zen-browser.zen',                 'gecko',    'zen'),
+]
+LABELS = ['chrome', 'canary', 'firefox', 'zen']
+W_BROWSER, W_WHERE, W_TITLE = 7, 15, 71      # + a tab each: columns line up on 8s
+
+notes = []
+
+
+# --- mozlz4 (Firefox/Zen session files): magic + u32le size + raw lz4 block ---
+def lz4_block(src, size):
+    out = bytearray()
+    i, n = 0, len(src)
+    while i < n:
+        tok = src[i]; i += 1
+        lit = tok >> 4
+        if lit == 15:
+            while True:
+                b = src[i]; i += 1; lit += b
+                if b != 255: break
+        out += src[i:i + lit]; i += lit
+        if i >= n: break
+        off = src[i] | src[i + 1] << 8; i += 2
+        ml = tok & 15
+        if ml == 15:
+            while True:
+                b = src[i]; i += 1; ml += b
+                if b != 255: break
+        start = len(out) - off
+        for k in range(ml + 4):       # byte-wise: a match may overlap itself
+            out.append(out[start + k])
+    return bytes(out[:size])
+
+
+def mozlz4(path):
+    data = open(path, 'rb').read()
+    if data[:8] != b'mozLz40\0':
+        raise ValueError(f'{path}: not mozlz4')
+    return json.loads(lz4_block(data[12:], struct.unpack('<I', data[8:12])[0]))
+
+
+# --- which browsers run, and Chrome's tabs: one osascript call ---------------
+JXA_LIST = r'''
+function run(argv) {
+  const want = JSON.parse(argv[0]), out = {};
+  for (const [id, kind] of want) {
+    let app;
+    try { app = Application(id); if (!app.running()) continue; } catch (e) { continue; }
+    out[id] = {};
+    if (kind !== 'chromium') continue;
+    try {
+      const w = app.windows, ids = w.id(), act = w.activeTabIndex(),
+            titles = w.tabs.name(), urls = w.tabs.url();   // JXA: a tab's title is 'name'
+      out[id].windows = ids.map((wid, i) => ({id: wid, active: act[i],
+        tabs: titles[i].map((t, j) => [t, urls[i][j]])}));
+    } catch (e) { out[id].error = String(e); }
+  }
+  return JSON.stringify(out);
+}'''
+
+
+def running(selected):
+    want = [[b[1], b[2]] for b in BROWSERS if b[0] in selected]
+    p = subprocess.run(['osascript', '-l', 'JavaScript', '-e', JXA_LIST, json.dumps(want)],
+                       capture_output=True, text=True, timeout=30)
+    if p.returncode != 0:
+        notes.append('osascript failed: ' + p.stderr.strip()[:120])
+        return {}
+    return json.loads(p.stdout or '{}')
+
+
+def clean(s):
+    return ' '.join((s or '').split())
+
+
+def chromium_rows(label, bid, info):
+    if 'error' in info:
+        e = info['error']
+        notes.append(f'{label}: ' + ('not allowed to control it: System Settings > Privacy & Security > Automation'
+                                      if '-1743' in e or 'not allowed' in e.lower() else e[:100]))
+        return []
+    rows, wins = [], info.get('windows', [])
+    for n, w in enumerate(wins, 1):
+        where = f'window {n}' if len(wins) > 1 else ''
+        for j, (title, url) in enumerate(w['tabs'], 1):
+            rows.append((label, where, clean(title) or url, url, f'chromium {bid} {w["id"]} {j}',
+                         1 if j == w['active'] else 0))
+    rows.sort(key=lambda r: -r[5])           # each window's active tab first; stable otherwise
+    return [r[:5] for r in rows]
+
+
+def gecko_profiles(datadir):
+    base = f'{SUPPORT}/{datadir}'
+    ini = configparser.ConfigParser(interpolation=None)
+    try:
+        ini.read([f'{base}/installs.ini', f'{base}/profiles.ini'])
+    except (PermissionError, configparser.Error):
+        pass
+    dirs = [f"{base}/{ini[s]['Default']}" for s in ini.sections()
+            if s.startswith('Install') and ini[s].get('Default')]
+    # a profile with a live recovery file is one a running browser is using
+    found = [d for d in dict.fromkeys(dirs) if os.path.exists(f'{d}/sessionstore-backups/recovery.jsonlz4')]
+    if not found:  # no installs.ini match: fall back to the newest recovery file
+        files = glob.glob(f'{base}/Profiles/*/sessionstore-backups/recovery.jsonlz4')
+        found = [os.path.dirname(os.path.dirname(max(files, key=os.path.getmtime)))] if files else []
+    return found
+
+
+def gecko_rows(label, bid, datadir):
+    try:
+        profiles = gecko_profiles(datadir)
+    except PermissionError:
+        profiles = None
+    if not profiles:
+        if profiles is None or not os.access(f'{SUPPORT}/{datadir}', os.R_OK):
+            notes.append(f"{label}: can't read its profile (macOS app-data protection): allow your terminal "
+                         'in Privacy & Security > Full Disk Access')
+        else:
+            notes.append(f'{label}: running, but no session file yet')
+        return []
+    rows = []
+    for prof in profiles:
+        try:
+            s = mozlz4(f'{prof}/sessionstore-backups/recovery.jsonlz4')
+        except (OSError, ValueError) as e:
+            notes.append(f'{label}: {e}'[:120])
+            continue
+        wins = s.get('windows', [])
+        for n, w in enumerate(wins, 1):
+            spaces = {sp.get('uuid'): sp.get('name', '') for sp in w.get('spaces', [])}
+            for t in w.get('tabs', []):
+                ents = t.get('entries') or []
+                if t.get('zenIsEmpty') or not ents:
+                    continue
+                e = ents[max(0, min(t.get('index', len(ents)), len(ents)) - 1)]
+                url = e.get('url', '')
+                if not url or url == 'about:blank':
+                    continue
+                where = ('essential' if t.get('zenEssential') else spaces.get(t.get('zenWorkspace'), '')) \
+                    or (f'window {n}' if len(wins) > 1 else '')
+                rows.append((t.get('lastAccessed', 0),
+                             (label, where, clean(e.get('title')) or url, url, f'gecko {bid}')))
+    rows.sort(key=lambda r: -r[0])
+    return [r[1] for r in rows]
+
+
+def collect(selected):
+    run = running(selected)
+    rows = []
+    for label in LABELS:                       # grouped, in this order
+        if label not in selected:
+            continue
+        for lab, bid, kind, datadir in BROWSERS:
+            if lab != label or bid not in run:
+                continue
+            rows += chromium_rows(lab, bid, run[bid]) if kind == 'chromium' else gecko_rows(lab, bid, datadir)
+    return rows
+
+
+def fit(s, w):
+    return s[:w - 1] + '…' if len(s) > w else s.ljust(w)
+
+
+def line(r):
+    label, where, title, url, loc = r
+    return '\t'.join([fit(label, W_BROWSER), fit(where, W_WHERE), fit(title, W_TITLE), url, loc])
+
+
+# --- switching ---------------------------------------------------------------
+JXA_SWITCH = r'''
+function run(argv) {
+  const app = Application(argv[0]), w = app.windows.byId(Number(argv[1]));
+  w.activeTabIndex = Number(argv[2]);
+  w.index = 1;
+  app.activate();
+}'''
+
+
+def switch(url, loc):
+    kind, bid, *rest = loc.split(' ')
+    if kind == 'chromium':
+        p = subprocess.run(['osascript', '-l', 'JavaScript', '-e', JXA_SWITCH, bid, *rest], capture_output=True, text=True)
+        if p.returncode != 0:
+            sys.exit('browser-tabs: ' + p.stderr.strip())
+        return
+    esc = url.replace('\\', '\\\\').replace('"', '\\"')
+    script = f'''
+      tell application id "{bid}" to activate
+      delay 0.3
+      tell application "System Events" to tell (first process whose bundle identifier is "{bid}")
+        keystroke "l" using command down
+        delay 0.15
+        keystroke "% " & "{esc}"
+        delay 0.6
+        key code 36
+      end tell'''
+    if subprocess.run(['osascript', '-e', script], capture_output=True).returncode != 0:
+        print('browser-tabs: keystrokes refused (Accessibility for your terminal?); opening in a new tab',
+              file=sys.stderr)
+        subprocess.run(['open', '-b', bid, url])
+
+
+# --- main --------------------------------------------------------------------
+def main():
+    args = sys.argv[1:]
+    if args[:1] == ['--cycle']:                # ctrl-b: next ^browser query
+        present = [b for b in os.environ.get('BT_PRESENT', '').split() if b]
+        q = args[1] if len(args) > 1 else ''
+        order = present + [None]               # all → each browser → all
+        cur = next((b for b in present if q.startswith(f'^{b} ')), None)
+        rest = q[len(cur) + 2:] if cur else q  # keep what was typed after the prefix
+        nxt = order[(order.index(cur) + 1) % len(order)]
+        print((f'^{nxt} ' if nxt else '') + rest)
+        return
+    listing = args[:1] == ['--list']
+    if listing:
+        args = args[1:]
+    bad = [a for a in args if a not in LABELS]
+    if bad:
+        sys.exit(f'browser-tabs: unknown browser {bad[0]!r} (use: {" ".join(LABELS)})')
+    selected = args or LABELS
+
+    rows = collect(selected)
+    for n in notes:
+        print(f'browser-tabs: {n}', file=sys.stderr)
+    if listing:
+        print('\n'.join(line(r) for r in rows))
+        return
+    if not rows:
+        sys.exit('browser-tabs: no open tabs found in ' + ', '.join(selected))
+
+    present = [l for l in LABELS if any(r[0] == l for r in rows)]
+    counts = '  '.join(f'{l} {sum(r[0] == l for r in rows)}' for l in present)
+    header = f'{counts}\nenter switch · ctrl-b one browser at a time (or ^zen …) · ctrl-s match/list order'
+    me = os.path.realpath(sys.argv[0])
+    p = subprocess.run(
+        ['fzf', '--delimiter=\t', '--with-nth=1..4', '--prompt=tab> ', '--header', header,
+         '--tiebreak=index', '--bind', f'ctrl-b:transform-query:{me} --cycle {{q}}',
+         '--bind', 'ctrl-s:toggle-sort'],
+        input='\n'.join(line(r) for r in rows) + '\n', stdout=subprocess.PIPE, text=True,
+        env={**os.environ, 'BT_PRESENT': ' '.join(present)})
+    pick = p.stdout.rstrip('\n')
+    if p.returncode == 0 and pick:
+        f = pick.split('\t')
+        switch(f[3], f[4])
+
+
+if __name__ == '__main__':
+    main()
