@@ -88,7 +88,9 @@ next:
     (System Settings > Desktop & Dock > Default web browser)
   * Hammerspoon (DOIO KB16 macropad keys): cp mac/hammerspoon/env.example ~/.hammerspoon/.env,
     fill in ROAM_GRAPH and HA_WEBHOOK, allow Hammerspoon in Privacy & Security > Accessibility,
-    then Reload Config from its menu bar icon. Flash the pad from mac/doio/ with the DOIO/VIA app.
+    then Reload Config from its menu bar icon. Press a Home Assistant key once and click Allow
+    when macOS asks to let Hammerspoon find devices on the local network (Privacy & Security >
+    Local Network); until then HA requests fail. Flash the pad from mac/doio/ with the DOIO/VIA app.
   * restart Ghostty (or cmd+shift+, to reload)
   * Rectangle: allow it in System Settings > Privacy & Security > Accessibility
   * bt / ch / ze / ff (browser tabs): Firefox and Zen switch tabs by typing into the browser:
