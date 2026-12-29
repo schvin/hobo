@@ -20,3 +20,6 @@ cask "finicky"
 
 # window snapping; install.sh sets repeat-press to move across displays
 cask "rectangle"
+
+# DOIO KB16 macropad keys (Hyper/Meh+F13..F20) -> mac/hammerspoon
+cask "hammerspoon"

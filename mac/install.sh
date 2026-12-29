@@ -34,6 +34,8 @@ link tmux/tmux.conf          "$HOME/.tmux.conf"
 link zsh/zshrc               "$HOME/.zshrc"
 link finicky/finicky.js      "$HOME/.finicky.js"
 link hobo/zt-probe           "$HOME/.config/hobo/zt-probe"
+# Hammerspoon: link files, not the dir, so ~/.hammerspoon/.env and Spoons/ stay local
+for f in "$here"/hammerspoon/*.lua; do link "hammerspoon/$(basename "$f")" "$HOME/.hammerspoon/$(basename "$f")"; done
 for f in "$here"/bin/*; do link "bin/$(basename "$f")" "$HOME/.local/bin/$(basename "$f")"; done
 for f in "$here"/home-bin/*; do link "home-bin/$(basename "$f")" "$HOME/bin/$(basename "$f")"; done
 
@@ -84,6 +86,9 @@ cat <<'MSG'
 next:
   * open Finicky once and let it become the default browser
     (System Settings > Desktop & Dock > Default web browser)
+  * Hammerspoon (DOIO KB16 macropad keys): cp mac/hammerspoon/env.example ~/.hammerspoon/.env,
+    fill in ROAM_GRAPH and HA_WEBHOOK, allow Hammerspoon in Privacy & Security > Accessibility,
+    then Reload Config from its menu bar icon. Flash the pad from mac/doio/ with the DOIO/VIA app.
   * restart Ghostty (or cmd+shift+, to reload)
   * Rectangle: allow it in System Settings > Privacy & Security > Accessibility
   * bt / ch / ze / ff (browser tabs): Firefox and Zen switch tabs by typing into the browser:
